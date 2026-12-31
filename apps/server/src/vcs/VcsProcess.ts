@@ -221,7 +221,7 @@ function codeCommitConfig(named: boolean) {
 }
 const namedConfig = [...SERVER_GIT_CONFIG, ...codeCommitConfig(true)];
 const defaultConfig = [...SERVER_GIT_CONFIG, ...codeCommitConfig(false)];
-function networkGit(args: readonly string[]) {
+export function networkGit(args: readonly string[]) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--config-env"].includes(arg)) {
@@ -337,8 +337,20 @@ const canRetryFullFsync = (stderr: string) =>
   /fsync error on [^\r\n]+: operation not supported\r?$/im.test(stderr) ||
   /cannot update ref [^\r\n]+: couldn't write '[^\r\n]+\.lock'\r?$/im.test(stderr);
 
-export const make = Effect.gen(function* () {
+export const makeCodeCommitProfile = Effect.gen(function* () {
   const settings = yield* Effect.serviceOption(ServerSettingsService);
+  if (Option.isNone(settings)) return Effect.succeed("");
+  return settings.value.getSettings.pipe(
+    Effect.map((value) => {
+      const profile = value.sourceControlHosts["aws-codecommit"]?.profile;
+      return typeof profile === "string" ? profile.trim() : "";
+    }),
+    Effect.orElseSucceed(() => ""),
+  );
+});
+
+export const make = Effect.gen(function* () {
+  const codeCommitProfile = yield* makeCodeCommitProfile;
   const processRunner = yield* ProcessRunner.ProcessRunner;
   const hostPlatform = yield* HostProcess.Platform;
   // Optional only so bare VcsProcess test harnesses build; the server always provides it.
@@ -365,16 +377,8 @@ export const make = Effect.gen(function* () {
     input: VcsProcessInput,
     baseError: VcsProcessErrorContext,
   ) {
-    let profile: string | undefined;
-    if (input.command === "git" && networkGit(input.args)) {
-      const configured = Option.isSome(settings)
-        ? yield* settings.value.getSettings.pipe(
-            Effect.map((value) => value.sourceControlHosts["aws-codecommit"]?.profile),
-            Effect.orElseSucceed(() => undefined),
-          )
-        : undefined;
-      profile = typeof configured === "string" ? configured.trim() : "";
-    }
+    const profile =
+      input.command === "git" && networkGit(input.args) ? yield* codeCommitProfile : undefined;
     let failedExit = false;
     const execution = processRunner
       .run({
