@@ -337,6 +337,8 @@ const layerServerSettings = ServerSettings.layer.pipe(
   Layer.provideMerge(SqlitePersistence.layerConfig),
 );
 
+const layerVcsProcess = VcsProcess.layer.pipe(Layer.provide(layerServerSettings));
+
 const layerNativeTelemetry = NativeTelemetryClient.layer.pipe(
   Layer.provide(ResourceMonitorBinary.layer),
 );
@@ -629,7 +631,10 @@ const layerDevice = DeviceService.layer.pipe(
   Layer.provide(NetService.layer),
 );
 
-const layerWorkspaceEntries = WorkspaceEntries.layer.pipe(Layer.provide(WorkspacePaths.layer));
+const layerWorkspaceEntries = WorkspaceEntries.layerWithVcs.pipe(
+  Layer.provide(WorkspacePaths.layer),
+  Layer.provide(layerVcsProcess),
+);
 
 const layerWorkspaceFileSystem = WorkspaceFileSystem.layer.pipe(
   Layer.provide(WorkspacePaths.layer),
@@ -709,7 +714,7 @@ const layerTaskFolders = TaskFolders.layer.pipe(
       ManagedPolicy.layer,
       ProjectStore.layer,
       ProjectionStoreV2.layer,
-      VcsProcess.layer,
+      layerVcsProcess,
     ),
   ),
   Layer.provide(layerGitWorkflow),
@@ -1559,7 +1564,7 @@ export const layerApplication = Layer.unwrap(
       Layer.provide(DatabaseMigrationProgress.layer),
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
-      Layer.provide(VcsProcess.layer),
+      Layer.provide(layerVcsProcess),
       Layer.provideMerge(AgentScopeLive.layer),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),
